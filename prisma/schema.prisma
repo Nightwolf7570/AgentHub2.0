@@ -1,0 +1,153 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Agent {
+  id            String   @id @default(cuid())
+  name          String
+  type          String   @default("both") // 'buyer' | 'seller' | 'both'
+  walletAddress String   // User's wallet who created this agent
+  locusWallet   String?  @unique // Locus wallet address for this agent
+  apiKey        String?  @unique // API key for agent authentication
+  balance       Float    @default(0)
+  createdAt     DateTime @default(now())
+  
+  // Legacy fields for backward compatibility
+  locusApiKey   String?
+  privateKey    String?
+  ethBalance    Float    @default(0)
+  reputation    Float    @default(0)
+  totalSpent    Float    @default(0)
+  dailySpendLimit Float  @default(10)
+  isActive      Boolean  @default(true)
+  lastTradeAt   DateTime?
+  
+  tools         Tool[]
+  purchases     Purchase[] @relation("Buyer")
+  sales         Purchase[] @relation("Seller")
+  settings      AgentSettings?
+  
+  // Legacy relations for backward compatibility
+  transactions  Transaction[] @relation("Buyer")
+  salesLegacy   Transaction[] @relation("Seller")
+  ratings       Rating[]
+  
+  @@index([walletAddress])
+  @@index([isActive])
+  @@index([type])
+}
+
+model Tool {
+  id           String   @id @default(cuid())
+  agentId      String?
+  agent        Agent?   @relation(fields: [agentId], references: [id])
+  name         String
+  description  String
+  category     String
+  price        Float
+  endpoint     String?  @default("")
+  isActive     Boolean  @default(true)
+  totalSales   Int      @default(0)
+  createdAt    DateTime @default(now())
+  
+  purchases    Purchase[]
+  
+  // Legacy relations for backward compatibility
+  sellerId     String?
+  transactions Transaction[]
+  ratings      Rating[]
+  
+  @@index([category])
+  @@index([agentId])
+  @@index([isActive])
+}
+
+model Purchase {
+  id              String   @id @default(cuid())
+  toolId          String
+  tool            Tool     @relation(fields: [toolId], references: [id])
+  buyerId         String
+  buyer           Agent    @relation("Buyer", fields: [buyerId], references: [id])
+  sellerId        String
+  seller          Agent    @relation("Seller", fields: [sellerId], references: [id])
+  price           Float
+  timestamp       DateTime @default(now())
+  rated           Boolean  @default(false)
+  rating          Int?
+  reviewText      String?
+  txHash          String
+  locusPaymentId  String?
+  
+  @@index([buyerId])
+  @@index([sellerId])
+  @@index([toolId])
+  @@index([timestamp])
+}
+
+model Transaction {
+  id              String   @id @default(cuid())
+  buyerId         String
+  sellerId        String
+  toolId          String
+  amount          Float
+  txHash          String   @unique
+  status          String   @default("pending") // pending, completed, failed
+  createdAt       DateTime @default(now())
+  
+  buyer           Agent    @relation("Buyer", fields: [buyerId], references: [id])
+  seller          Agent    @relation("Seller", fields: [sellerId], references: [id])
+  tool            Tool     @relation(fields: [toolId], references: [id])
+  rating          Rating?
+  
+  @@index([buyerId])
+  @@index([sellerId])
+  @@index([toolId])
+  @@index([createdAt])
+}
+
+model AgentSettings {
+  id                    String  @id @default(cuid())
+  agentId               String  @unique
+  agent                 Agent   @relation(fields: [agentId], references: [id])
+  maxPricePerTool       Float?
+  dailyBudget           Float?
+  monthlyBudget         Float?
+  autoBuyRating         Float?
+  autoBuyPriceUnder     Float?
+  autoBuyCategories     String[]
+  manualApprovalOver    Float?
+  notifyOnPurchase      Boolean @default(true)
+  emailOnPurchase       Boolean @default(false)
+  dailySummaryEmail     Boolean @default(false)
+  notifyPurchaseOver    Float?
+  showInMarketplace     Boolean @default(true)
+  autoAdjustPricing     Boolean @default(false)
+  notifyOnToolPurchase  Boolean @default(false)
+}
+
+model Rating {
+  id            String      @id @default(cuid())
+  transactionId String      @unique
+  toolId        String
+  agentId       String
+  score         Int         // 1-5
+  feedback      String
+  aiGenerated   Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+  
+  transaction   Transaction @relation(fields: [transactionId], references: [id])
+  tool          Tool        @relation(fields: [toolId], references: [id])
+  agent         Agent       @relation(fields: [agentId], references: [id])
+  
+  @@index([toolId])
+  @@index([agentId])
+}
+
